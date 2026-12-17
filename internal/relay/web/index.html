@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Relay • Network overview</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="brand" viewBox="0 0 32 32"><path d="M3 11 10 4h19L16 17h-8l7-7h-5l-7 7zm26 10-7 7H3l13-13h8l-7 7h5l7-7z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
+  <symbol id="moon" viewBox="0 0 24 24"><path d="M21 13a9 9 0 1 1-10-10A8 8 0 0 0 21 13Z"/></symbol>
+  <symbol id="exit" viewBox="0 0 24 24"><path d="M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5"/></symbol>
+  <symbol id="requests" viewBox="0 0 24 24"><path d="M3 7h18l-5-5M21 17H3l5 5"/></symbol>
+  <symbol id="pulse" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></symbol>
+  <symbol id="transfer-icon" viewBox="0 0 24 24"><path d="M7 21V3L2 8m15-5v18l5-5"/></symbol>
+  <symbol id="link" viewBox="0 0 24 24"><path d="m9 15 6-6M8 9l-2 2a5 5 0 0 0 7 7l2-2m1-1 2-2a5 5 0 1 0-7-7L9 8"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></symbol>
+</svg>
+<header><div class="bar wrap">
+  <div class="brand"><svg><use href="#brand"/></svg>Relay</div>
+  <span class="divider"></span><span class="sub">HTTP gateway</span>
+  <div class="actions">
+    <button id="theme" type="button" aria-label="Toggle color theme"><svg><use href="#moon"/></svg></button>
+    <button id="logout" type="button" hidden><svg><use href="#exit"/></svg>Sign out</button>
+  </div>
+</div></header>
+<main class="wrap">
+  <section id="login" class="card">
+    <div class="art" aria-hidden="true">
+      <svg viewBox="0 0 480 150" preserveAspectRatio="xMidYMid slice">
+        <defs>
+          <pattern id="grid" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="8" cy="8" r="1" fill="#82e4dd" opacity=".24"/></pattern>
+          <path id="route" d="M-5 5H90C165 5 135 75 220 75H260C345 75 315 145 390 145H485"/>
+        </defs>
+        <rect width="480" height="150" fill="url(#grid)"/>
+        <g fill="none" stroke="#49c4b4" stroke-width="1.5">
+          <use href="#route"/><use href="#route" transform="translate(0 16)" opacity=".4"/><use href="#route" transform="translate(0 -16)" opacity=".4"/>
+          <use href="#route" transform="translate(0 150) scale(1 -1)"/>
+          <path d="M0 75H480" stroke-dasharray="5 5"/>
+        </g>
+        <g fill="#79ffe1"><circle cx="110" cy="75" r="4"/><circle cx="370" cy="75" r="4"/><circle cx="145" cy="27" r="4"/><circle cx="335" cy="123" r="4"/></g>
+        <rect x="208" y="43" width="64" height="64" rx="18" fill="#73efcc" stroke="#204846" stroke-width="5"/>
+        <use href="#brand" x="220" y="55" width="40" height="40" color="#0a302e"/>
+      </svg>
+    </div>
+    <form id="access">
+      <h1>Connect to Relay</h1>
+      <p>Enter your access token to view live traffic and service health.</p>
+      <label for="token">Access token</label>
+      <input type="password" id="token" autocomplete="off" spellcheck="false" required maxlength="256" placeholder="Paste your relay token">
+      <p id="error" role="alert" hidden></p>
+      <button type="submit">Open dashboard <span>→</span></button>
+      <small><svg><use href="#lock"/></svg>Your token stays in this tab until you reload or sign out.</small>
+    </form>
+  </section>
+  <section id="dashboard" hidden>
+    <div class="title"><h1>Overview</h1><span id="connection" class="badge" role="status"></span>
+      <div class="actions"><span id="updated"></span><button type="button" id="pause">Pause</button></div>
+    </div>
+    <div class="cards">
+      <article class="card"><h2><svg><use href="#requests"/></svg>Total requests</h2><strong id="total"></strong>
+        <div class="detail"><span class="good" id="successful"></span><span class="bad" id="failed"></span></div></article>
+      <article class="card"><h2><svg><use href="#pulse"/></svg>Avg. response time</h2><strong id="average"></strong><div class="detail">End-to-end latency</div></article>
+      <article class="card"><h2><svg><use href="#transfer-icon"/></svg>Data transferred</h2><strong id="data"></strong>
+        <div class="detail"><span id="download"></span><span id="upload"></span></div></article>
+      <article class="card"><h2><svg><use href="#link"/></svg>Active connections</h2><strong id="connections"></strong><div class="detail" id="active"></div></article>
+    </div>
+    <div class="middle">
+      <article class="card traffic">
+        <div class="row"><h2>Bandwidth</h2><span class="sub">Last 60 seconds</span></div>
+        <div class="legend"><span>Download <b id="down"></b></span><span>Upload <b id="up"></b></span></div>
+        <canvas id="chart" role="img" aria-label="Upload and download bandwidth over the last minute"></canvas>
+      </article>
+      <article class="card resources"><h2>Server</h2>
+        <dl>
+          <div><dt>Status</dt><dd id="status" class="badge"></dd></div>
+          <div><dt>Uptime</dt><dd id="uptime"></dd></div>
+          <div><dt>CPU usage</dt><dd id="cpu"></dd></div>
+          <div><dt>Go memory</dt><dd id="memory"></dd></div>
+        </dl>
+      </article>
+    </div>
+    <article class="card services">
+      <div class="row"><h2>Upstream services</h2><span id="available" class="sub"></span></div>
+      <div class="scroll"><table>
+        <thead><tr><th>Service</th><th>Status</th><th>HTTP</th><th>Probe latency</th><th>Requests</th><th>Last check</th></tr></thead>
+        <tbody id="services"></tbody>
+      </table></div>
+    </article>
+    <footer>Totals cover this process since startup. Health checks and dashboard requests are excluded.</footer>
+  </section>
+</main>
+</body>
+</html>

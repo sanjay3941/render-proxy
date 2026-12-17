@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+*.exe
+*.test
+*.out
+*.prof
+*.pem
+*.key
+/bin/
+/dist/
+/relay
+/.idea/
+/.vscode/
+.DS_Store

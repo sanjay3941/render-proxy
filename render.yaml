@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: authenticated-http-relay
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    envVars:
+      - key: RELAY_TOKEN
+        generateValue: true
+      - key: UPSTREAMS
+        sync: false
