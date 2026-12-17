@@ -1,6 +1,40 @@
 # Relay
 
-A small, authenticated HTTP gateway for experiments with services you own or have permission to use. One Go binary serves the relay, sign-in page, dashboard and monitoring API. It uses the Go standard library, with no database, external JavaScript or package installation.
+A small authenticated Go gateway with two independent modes. The original HTTP relay serves approved aliases. The optional personal web proxy connects a paired Windows PC to Render. The server embeds the dashboard and uses the Go standard library plus coder/websocket. The Windows helper uses Go's x/sys bindings. No database or external JavaScript is needed.
+
+## Personal proxy through Render
+
+For an already paired Windows installation, double-click **Start Proxy.cmd** and keep the console open. Double-click **Stop Proxy.cmd** to disconnect and restore your previous settings. There is no automatic start at sign-in. If the console is closed unexpectedly, run **Stop Proxy.cmd** again to recover. The manual fallback is **Windows Settings → Network & internet → Proxy → Use a proxy server → Off**, provided this was off originally.
+
+### Pair a new PC
+
+1. From the repository root in Windows PowerShell, build the client and create its key. The second command prints a SHA-256 digest. Keep the encrypted key on this PC.
+
+   ```powershell
+   go build -trimpath -ldflags="-s -w" -o bin/personal.exe ./cmd/personal
+   .\bin\personal.exe -init
+   ```
+
+2. In Render create a **Web Service** using this repo, Docker, branch `main`, context `.`, path `./Dockerfile`, and health path `/healthz`. Choose the free plan if appropriate. Generate a random `RELAY_TOKEN` of at least 32 characters for dashboard access. Add `PROXY_KEY_SHA256` with the 64-character digest from step 1. Omit `UPSTREAMS` for a proxy-only service. Deploy.
+3. Pair once using your own service's exact HTTPS URL from Render. This authenticates the client before saving the URL. Never pair with someone else's deployment. Replace the example hostname below.
+
+   ```powershell
+   .\bin\personal.exe -pair https://your-service.onrender.com
+   .\bin\personal.exe -check
+   ```
+
+4. Use the Start and Stop controls above. For opt-in per-app use, run `.\bin\personal.exe` without flags, then point the app's HTTP and HTTPS proxy to `127.0.0.1:18787`. Unset the app's proxy when finished. Opening the Render service URL in a browser shows the separate monitoring dashboard.
+
+### Scope and privacy
+
+- The Windows client only listens on IPv4 loopback. Any program on the PC that can reach this port may use the proxy while running. Use it on a trusted personal PC. The client refuses to replace an active manual proxy or PAC configuration. The optional `-system` mode changes only the current user's web proxy, bypassing local names and loopback. It saves a recovery file and reverses its changes on normal shutdown.
+- Apps that ignore the Windows proxy, UDP, games, local DNS and other protocols may still use the normal connection. This is not a full-device VPN or a kill switch. No root certificate or driver is installed.
+- For HTTPS, the app sends CONNECT to the local client. It opens an authenticated [secure WebSocket to Render](https://render.com/docs/websocket). Render connects only to public web destinations on TCP 443 or 80 after DNS checks. HTTPS keeps the website's TLS session end to end. Plain HTTP is unencrypted on the last hop. Render terminates the outer TLS layer and can see connection metadata. The server does not log browsing URLs.
+- Enabling this mode grants the paired device access to public web hosts without the alias list. It has its own credential. Neither the dashboard token nor a published digest can authenticate a proxy request. Keep the device key private. The client stores it under `%LOCALAPPDATA%\RenderPersonalProxy` using Windows DPAPI. Remove `PROXY_KEY_SHA256` on Render and redeploy to revoke access. If keeping the service running without proxy mode, supply approved aliases first.
+- The shared rate and concurrency limits apply to tunnel openings. Inactive tunnels close after roughly three minutes. In proxy-only mode the dashboard reports connection attempts, setup time, active tunnels and byte counts. Individual HTTPS requests and website status codes are not inspected. The HTTP relay's body limit and request timeout do not cap tunneled downloads.
+- [Render free services](https://render.com/docs/free) can sleep after 15 idle minutes, restart, or be suspended for high outgoing traffic. Outbound bandwidth is shared across the workspace and excess usage can be billed. Check your Render usage and follow the [acceptable use policy](https://render.com/acceptable-use). Never use this service to bypass access controls or network restrictions.
+
+## Approved-alias HTTP relay
 
 A request for `/relay/catalog/v1/items?limit=5` goes to `https://api.example.com/v1/items?limit=5` when the administrator has configured `catalog=https://api.example.com`. The caller can choose an alias, method, path, query and body. The configured origin determines the scheme, host and port.
 
@@ -73,7 +107,8 @@ See [Render web services](https://render.com/docs/web-services#port-binding) and
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `RELAY_TOKEN` | Required | 32–256 characters from letters, digits and `_~.+/=-`. Use at least 32 random bytes encoded as hex or Base64. |
-| `UPSTREAMS` | Required | 1–32 comma-separated `alias=origin` entries. Aliases begin with a lowercase letter and allow lowercase letters, numbers and hyphens, up to 32 characters. |
+| `UPSTREAMS` | Required unless paired | 1–32 comma-separated `alias=origin` entries. Aliases begin with a lowercase letter and allow lowercase letters, numbers and hyphens, up to 32 characters. |
+| `PROXY_KEY_SHA256` | Disabled | Optional 64-character hexadecimal digest that enables device authentication on `/proxy`. |
 | `PORT` | `10000` | Listening port, 1–65535. Leave unset on Render. |
 | `REQUEST_TIMEOUT` | `30s` | Overall upstream budget including streaming, 1s–30m. The server allows a further 5s for socket deadlines. |
 | `MAX_BODY_BYTES` | `8388608` | Request body limit, 1 byte–1 GiB. |
@@ -85,7 +120,7 @@ See [Render web services](https://render.com/docs/web-services#port-binding) and
 
 Invalid settings stop startup. Prefer HTTPS. Origins may include a port but cannot contain user information, a base path other than `/`, a query or a fragment. Domain names must use ASCII DNS labels. Local, internal and private destinations are unsupported.
 
-## API and trust boundary
+## Alias API and trust boundary
 
 | Route | Access | Result |
 | --- | --- | --- |

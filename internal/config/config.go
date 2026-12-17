@@ -2,6 +2,7 @@ package config
 
 import (
 	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/url"
@@ -21,6 +22,7 @@ type Config struct {
 	ProbePath                      string
 	Origins                        map[string]*url.URL
 	TokenHash                      [32]byte
+	ProxyHash                      [32]byte
 }
 
 var alias = regexp.MustCompile("^[a-z][a-z0-9-]{0,31}$")
@@ -34,8 +36,21 @@ func Load() (Config, error) {
 		return c, errors.New("RELAY_TOKEN must contain 32-256 token characters")
 	}
 	c.TokenHash = sha256.Sum256([]byte(token))
+	if key, ok := os.LookupEnv("PROXY_KEY_SHA256"); ok {
+		decoded, err := hex.DecodeString(key)
+		if err == nil && len(decoded) == 32 {
+			copy(c.ProxyHash[:], decoded)
+		}
+		if c.ProxyHash == [32]byte{} || c.ProxyHash == c.TokenHash || c.ProxyHash == sha256.Sum256(nil) {
+			return c, errors.New("PROXY_KEY_SHA256 must be a separate client key digest of 64 hex characters")
+		}
+	}
 	c.Origins = make(map[string]*url.URL)
-	for _, entry := range strings.Split(os.Getenv("UPSTREAMS"), ",") {
+	entries := strings.Split(os.Getenv("UPSTREAMS"), ",")
+	if os.Getenv("UPSTREAMS") == "" && c.ProxyHash != [32]byte{} {
+		entries = nil
+	}
+	for _, entry := range entries {
 		name, raw, ok := strings.Cut(strings.TrimSpace(entry), "=")
 		u, err := egress.Origin(raw)
 		if !ok || !alias.MatchString(name) || err != nil || c.Origins[name] != nil || len(c.Origins) >= 32 {

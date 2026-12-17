@@ -30,3 +30,19 @@ func TestLoad(t *testing.T) {
 		})
 	}
 }
+
+func TestProxyOnly(t *testing.T) {
+	t.Setenv("RELAY_TOKEN", strings.Repeat("a", 32))
+	t.Setenv("UPSTREAMS", "")
+	for _, bad := range []string{"", strings.Repeat("0", 64), strings.Repeat("x", 64), strings.Repeat("1", 63)} {
+		t.Setenv("PROXY_KEY_SHA256", bad)
+		if _, err := Load(); err == nil {
+			t.Fatal("accepted invalid digest")
+		}
+	}
+	t.Setenv("PROXY_KEY_SHA256", strings.Repeat("1", 64))
+	c, err := Load()
+	if err != nil || len(c.Origins) != 0 || c.ProxyHash == [32]byte{} {
+		t.Fatal(err)
+	}
+}

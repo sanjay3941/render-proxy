@@ -43,6 +43,9 @@ func (b *bucket) allow() bool {
 }
 
 type Server struct {
+	dialWeb                func(context.Context, string) (net.Conn, error)
+	lifetime               context.Context
+	stop                   context.CancelFunc
 	cfg                    config.Config
 	transport              *http.Transport
 	calls, failures, polls *bucket
@@ -51,21 +54,24 @@ type Server struct {
 }
 
 func New(c config.Config) *Server {
+	dialer := egress.New(c.Origins)
 	s := &Server{cfg: c, calls: newBucket(c.Rate, c.Burst), failures: newBucket(5, 20), polls: newBucket(10, 20),
 		slots: make(chan struct{}, c.Concurrency),
 		transport: &http.Transport{
-			DialContext:       egress.New(c.Origins).DialContext, // no environment proxy
+			DialContext:       dialer.DialContext, // no environment proxy
 			ForceAttemptHTTP2: true, DisableCompression: true,
 			MaxIdleConns: c.Concurrency, MaxIdleConnsPerHost: min(c.Concurrency, 64),
 			MaxConnsPerHost: c.Concurrency + 1, IdleConnTimeout: 90 * time.Second,
 			TLSHandshakeTimeout: 8 * time.Second, ResponseHeaderTimeout: c.Timeout,
 			MaxResponseHeaderBytes: 64 << 10,
 		}}
+	s.lifetime, s.stop = context.WithCancel(context.Background())
+	s.dialWeb = dialer.DialWeb
 	s.stats.init(c)
 	return s
 }
 
-func (s *Server) Close() { s.transport.CloseIdleConnections() }
+func (s *Server) Close() { s.stop(); s.transport.CloseIdleConnections() }
 
 func (s *Server) ConnState(conn net.Conn, state http.ConnState) {
 	s.stats.mu.Lock()
@@ -90,8 +96,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("Cross-Origin-Resource-Policy", "same-origin")
 	h.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; sandbox")
+	proxy := r.URL.Path == "/proxy" && s.cfg.ProxyHash != [32]byte{}
 	if r.URL.IsAbs() || r.URL.Host != "" || r.URL.Opaque != "" || r.Method == "CONNECT" || strings.HasPrefix(r.URL.Path, "//") ||
-		r.Header.Get("Upgrade") != "" || len(r.RequestURI) > 8192 {
+		(!proxy && r.Header.Get("Upgrade") != "") || len(r.RequestURI) > 8192 {
 		http.Error(w, "invalid request", 400)
 		return
 	}
@@ -115,7 +122,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	auth := r.Header.Values("Authorization")
 	scheme, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
 	digest := sha256.Sum256([]byte(token))
-	if len(auth) != 1 || !strings.EqualFold(scheme, "Bearer") || subtle.ConstantTimeCompare(digest[:], s.cfg.TokenHash[:]) != 1 {
+	expected := s.cfg.TokenHash
+	if proxy {
+		expected = s.cfg.ProxyHash
+	}
+	if len(auth) != 1 || !strings.EqualFold(scheme, "Bearer") || len(token) < 32 || subtle.ConstantTimeCompare(digest[:], expected[:]) != 1 {
 		if !s.failures.allow() {
 			limited(w)
 			return
@@ -136,12 +147,16 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(s.stats.snapshot(len(s.slots)))
 		return
 	}
-	if !strings.HasPrefix(path, "/relay/") {
+	if !proxy && !strings.HasPrefix(path, "/relay/") {
 		http.NotFound(w, r)
 		return
 	}
 	if !s.calls.allow() {
 		limited(w)
+		return
+	}
+	if proxy {
+		s.proxy(w, r)
 		return
 	}
 	s.forward(w, r)

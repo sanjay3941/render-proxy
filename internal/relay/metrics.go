@@ -30,6 +30,8 @@ type point struct {
 }
 
 type snapshot struct {
+	ProxyEnabled      bool      `json:"proxyEnabled"`
+	ActiveTunnels     int64     `json:"activeTunnels"`
 	Uptime            int64     `json:"uptime"`
 	Active            int       `json:"active"`
 	Connections       int64     `json:"connections"`
@@ -47,6 +49,8 @@ type snapshot struct {
 }
 
 type metrics struct {
+	proxyEnabled     bool
+	tunnels          atomic.Int64
 	connections      int64
 	busy             map[net.Conn]struct{}
 	upload, download atomic.Uint64
@@ -62,6 +66,7 @@ type metrics struct {
 }
 
 func (m *metrics) init(c config.Config) {
+	m.proxyEnabled = c.ProxyHash != [32]byte{}
 	m.start = time.Now()
 	m.busy = make(map[net.Conn]struct{})
 	m.last = m.start
@@ -82,7 +87,9 @@ func (m *metrics) finish(name string, success bool, t time.Duration) {
 		m.failed++
 	}
 	m.elapsed += float64(t) / float64(time.Millisecond)
-	m.services[name].Requests++
+	if name != "" {
+		m.services[name].Requests++
+	}
 }
 
 func (m *metrics) sample() {
@@ -107,10 +114,11 @@ func (m *metrics) snapshot(active int) snapshot {
 	mem := []runtimemetrics.Sample{{Name: "/memory/classes/total:bytes"}, {Name: "/memory/classes/heap/released:bytes"}}
 	runtimemetrics.Read(mem)
 	v := snapshot{Uptime: int64(time.Since(m.start).Seconds()), Active: active,
+		Services: make([]service, 0, len(m.services)), ProxyEnabled: m.proxyEnabled, ActiveTunnels: m.tunnels.Load(),
 		Memory: mem[0].Value.Uint64() - mem[1].Value.Uint64(), Uploaded: m.upload.Load(), Downloaded: m.download.Load()}
 	m.mu.Lock()
 	v.Successful, v.Failed, v.Total = m.success, m.failed, m.success+m.failed
-	v.Connections, v.ActiveConnections = m.connections, len(m.busy)
+	v.Connections, v.ActiveConnections = m.connections+v.ActiveTunnels, len(m.busy)+int(v.ActiveTunnels)
 	v.Average = m.elapsed / float64(max(1, v.Total))
 	v.CPU = m.cpu
 	v.History = slices.Clone(m.history)

@@ -94,7 +94,15 @@ function render(d) {
   set("download","↓ "+bytes(d.downloaded));
   set("upload","↑ "+bytes(d.uploaded));
   set("connections",number.format(d.activeConnections));
-  set("active",number.format(d.connections)+" open · "+number.format(d.active)+" in-flight relay requests");
+  set("active",number.format(d.connections)+" open · "+number.format(d.active)+" in use by relay");
+  el("proxyStatus").hidden = !d.proxyEnabled;
+  el("serviceTable").hidden = !d.services.length;
+  if (d.proxyEnabled) {
+    set("tunnels",number.format(d.activeTunnels)+" active tunnels");
+    set("totalLabel",d.services.length ? "Calls and tunnels" : "Tunnel attempts");
+    set("timeLabel",d.services.length ? "Avg. latency" : "Avg. setup time");
+    set("timeDetail",d.services.length ? "Relay calls and tunnel setup" : "Connecting to websites");
+  }
   set("uptime",duration(d.uptime));
   set("cpu",d.cpu.toFixed(1)+"%");
   set("memory",bytes(d.memory));

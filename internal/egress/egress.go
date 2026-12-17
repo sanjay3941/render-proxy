@@ -104,6 +104,29 @@ func (d *Dialer) DialContext(ctx context.Context, network, address string) (net.
 	if !d.allowed[address] || network != "tcp" {
 		return nil, denied
 	}
+	return d.dialPublic(ctx, address)
+}
+
+// WebTarget is exclusively for the opt-in personal proxy. The alias API
+// continues to use its independent, exact host and port allowlist.
+func WebTarget(address string) bool {
+	host, port, err := net.SplitHostPort(address)
+	if err != nil || (port != "80" && port != "443") || len(address) > 260 || host == "" ||
+		strings.ContainsAny(host, "/\\@?#%") || net.JoinHostPort(host, port) != address {
+		return false
+	}
+	u, err := Origin("https://" + address)
+	return err == nil && strings.EqualFold(u.Hostname(), host) && !strings.HasSuffix(u.Hostname(), ".invalid")
+}
+
+func (d *Dialer) DialWeb(ctx context.Context, address string) (net.Conn, error) {
+	if !WebTarget(address) {
+		return nil, denied
+	}
+	return d.dialPublic(ctx, address)
+}
+
+func (d *Dialer) dialPublic(ctx context.Context, address string) (net.Conn, error) {
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	host, port, _ := net.SplitHostPort(address)

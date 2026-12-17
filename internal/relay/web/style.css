@@ -75,6 +75,8 @@ dl {margin-top:12px}
 dl div {padding:17px 0;border-bottom:1px solid var(--line)}
 dl div:last-child {border:none;padding-bottom:0}
 .services {padding:0;overflow:hidden}
+#proxyStatus {margin-bottom:18px}
+#proxyStatus .detail {margin-top:8px}
 .services .row {padding:20px 23px}
 .scroll {overflow:auto}
 table {width:100%;border-collapse:collapse;white-space:nowrap}
